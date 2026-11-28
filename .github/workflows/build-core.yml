@@ -43,10 +43,33 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
+      - name: Setup Android NDK path
+        run: |
+          NDK_DIR=""
+          for cand in "$ANDROID_NDK_HOME" "$ANDROID_NDK_ROOT" "$ANDROID_NDK" "$ANDROID_NDK_LATEST_HOME"; do
+            if [ -n "$cand" ] && [ -f "$cand/source.properties" ]; then
+              NDK_DIR="$cand"
+              break
+            fi
+          done
+          if [ -z "$NDK_DIR" ]; then
+            SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+            if [ -d "$SDK_DIR/ndk" ]; then
+              LATEST_VER="$(ls -1 "$SDK_DIR/ndk" | sort -V | tail -n 1)"
+              if [ -n "$LATEST_VER" ] && [ -f "$SDK_DIR/ndk/$LATEST_VER/source.properties" ]; then
+                NDK_DIR="$SDK_DIR/ndk/$LATEST_VER"
+              fi
+            fi
+          fi
+          if [ -z "$NDK_DIR" ]; then
+            echo "NDK tidak ditemukan!"
+            exit 1
+          fi
+          echo "Menggunakan NDK: $NDK_DIR"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
+
       - name: Build azalea-core (arm64-v8a)
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_LATEST_HOME }}
         working-directory: rust
         run: cargo ndk -t arm64-v8a -P 26 build --release
 
