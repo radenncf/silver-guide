@@ -3,6 +3,7 @@ name: Build Core
 on:
   push:
     paths:
+      - 'azalea-core.zip'
       - 'rust/**'
       - 'app/src/main/assets/**'
       - '.github/workflows/build-core.yml'
@@ -14,12 +15,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Extract azalea-core.zip (jika ada)
+        run: |
+          if [ -f azalea-app.zip ]; then
+            unzip -oq azalea-app.zip
+          fi
+          if [ -f azalea-core.zip ]; then
+            unzip -oq azalea-core.zip
+          fi
+          if [ ! -d rust ]; then
+            echo "Folder rust/ tidak ditemukan! Pastikan azalea-core.zip sudah di-upload ke repo."
+            ls -la
+            exit 1
+          fi
+
       - name: Setup Rust (nightly + arm64 android)
         uses: dtolnay/rust-toolchain@nightly
         with:
           targets: aarch64-linux-android
 
-      - name: Cache Rust (pakai kuota cache 10 GB, bukan 0.5 GB artifact)
+      - name: Cache Rust (kuota cache 10 GB)
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
