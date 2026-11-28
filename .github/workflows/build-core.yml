@@ -1,0 +1,64 @@
+name: Build Core
+
+on:
+  push:
+    paths:
+      - 'rust/**'
+      - 'app/src/main/assets/**'
+      - '.github/workflows/build-core.yml'
+  workflow_dispatch:
+
+jobs:
+  build-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust (nightly + arm64 android)
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust (pakai kuota cache 10 GB, bukan 0.5 GB artifact)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust -> rust/target
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build azalea-core (arm64-v8a)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        working-directory: rust
+        run: cargo ndk -t arm64-v8a -P 26 build --release
+
+      - name: Kemas azalea-core-pack.zip
+        run: |
+          mkdir -p pack/web
+          cp rust/target/aarch64-linux-android/release/azalea-core pack/azalea-core
+          chmod +x pack/azalea-core
+          if [ -d app/src/main/assets ]; then
+            cp -r app/src/main/assets/* pack/web/ 2>/dev/null || true
+          fi
+          if [ -f rust/CORE_CONTEXT.md ]; then
+            cp rust/CORE_CONTEXT.md pack/CORE_CONTEXT.md
+          fi
+          cat > pack/manifest.json <<EOF
+          {
+            "core_name": "azalea-core",
+            "core_version": "0.1.0",
+            "run_number": "${{ github.run_number }}",
+            "sha": "${{ github.sha }}"
+          }
+          EOF
+          cd pack && zip -r ../azalea-core-pack.zip .
+
+      - name: Upload azalea-core-pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: azalea-core-pack
+          path: azalea-core-pack.zip
+          retention-days: 1
